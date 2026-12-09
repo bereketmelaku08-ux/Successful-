@@ -1,0 +1,6 @@
+{
+  "name": "ስኬት (Success)",
+  "description": "ቪዲዮዎችን ከስልክዎ ጋለሪ ወደ አፕሊኬሽኑ የውስጥ ማከማቻ ቅጂ አድርጎ በማስቀመጥ ያለ ኢንተርኔት የሚያጫውት የግል ቪዲዮ ጋለሪ።",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
