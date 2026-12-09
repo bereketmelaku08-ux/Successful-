@@ -63,4 +63,5 @@
     <string name="info_storage_location">የተቀመጠበት ቦታ</string>
     <string name="info_storage_internal">የአፕሊኬሽኑ የውስጥ ማከማቻ (የግል ቅጂ)</string>
     <string name="close">ዝጋ</string>
+    <string name="developer_credit">App Developer • BEREKET MELAKU</string>
 </resources>

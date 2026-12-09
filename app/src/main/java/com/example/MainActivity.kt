@@ -61,7 +61,7 @@ fun VideoVaultApp(vaultViewModel: VaultViewModel = viewModel()) {
         ) { backStackEntry ->
             val videoId = backStackEntry.arguments?.getLong("videoId") ?: -1L
             VideoPlayerScreen(
-                videos = uiState.videos,
+                videos = uiState.allVideos,
                 initialVideoId = videoId,
                 onToggleFavorite = vaultViewModel::toggleFavorite,
                 onBack = { navController.popBackStack() }

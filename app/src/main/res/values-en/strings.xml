@@ -63,4 +63,5 @@
     <string name="info_storage_location">Storage</string>
     <string name="info_storage_internal">Private App Storage (Independent Copy)</string>
     <string name="close">Close</string>
+    <string name="developer_credit">App Developer • BEREKET MELAKU</string>
 </resources>

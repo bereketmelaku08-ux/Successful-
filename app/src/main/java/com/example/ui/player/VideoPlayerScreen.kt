@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +74,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.ContentFrame
 import com.example.R
@@ -82,6 +85,7 @@ import com.example.ui.util.formatDuration
 import kotlinx.coroutines.delay
 import java.io.File
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun VideoPlayerScreen(
     videos: List<VaultVideoEntity>,
@@ -94,9 +98,13 @@ fun VideoPlayerScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var currentIndex by remember(initialVideoId, videos.size) {
-        val foundIndex = videos.indexOfFirst { it.id == initialVideoId }
-        mutableIntStateOf(if (foundIndex >= 0) foundIndex else 0)
+    var currentVideoId by rememberSaveable(initialVideoId) {
+        mutableLongStateOf(initialVideoId)
+    }
+
+    val currentIndex = remember(currentVideoId, videos) {
+        val found = videos.indexOfFirst { it.id == currentVideoId }
+        if (found >= 0) found else 0
     }
 
     val currentVideo = videos.getOrNull(currentIndex)
@@ -104,6 +112,7 @@ fun VideoPlayerScreen(
         currentVideo?.internalVideoPath?.let { File(it).exists() } == true
     }
 
+    var hasPlaybackError by remember(currentVideo?.internalVideoPath) { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(true) }
     var isMuted by remember { mutableStateOf(false) }
@@ -129,11 +138,17 @@ fun VideoPlayerScreen(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
+                    hasPlaybackError = false
                     val d = exoPlayer.duration
                     if (d > 0L) durationMs = d
                 } else if (playbackState == Player.STATE_ENDED) {
                     controlsVisible = true
                 }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                hasPlaybackError = true
+                controlsVisible = true
             }
         }
         exoPlayer.addListener(listener)
@@ -157,6 +172,7 @@ fun VideoPlayerScreen(
 
     LaunchedEffect(currentVideo?.internalVideoPath, videoFileExists) {
         if (currentVideo != null && videoFileExists) {
+            hasPlaybackError = false
             val fileUri = Uri.fromFile(File(currentVideo.internalVideoPath))
             exoPlayer.setMediaItem(MediaItem.fromUri(fileUri))
             exoPlayer.prepare()
@@ -202,7 +218,7 @@ fun VideoPlayerScreen(
             }
             .testTag("video_player_root")
     ) {
-        if (currentVideo == null || !videoFileExists) {
+        if (currentVideo == null || !videoFileExists || hasPlaybackError) {
             MissingVideoState(
                 onBack = onBack,
                 modifier = Modifier
@@ -305,7 +321,9 @@ fun VideoPlayerScreen(
                     ) {
                         IconButton(
                             onClick = {
-                                if (currentIndex > 0) currentIndex -= 1
+                                if (currentIndex > 0) {
+                                    currentVideoId = videos[currentIndex - 1].id
+                                }
                             },
                             enabled = currentIndex > 0,
                             modifier = Modifier
@@ -388,7 +406,9 @@ fun VideoPlayerScreen(
 
                         IconButton(
                             onClick = {
-                                if (currentIndex < videos.lastIndex) currentIndex += 1
+                                if (currentIndex < videos.lastIndex) {
+                                    currentVideoId = videos[currentIndex + 1].id
+                                }
                             },
                             enabled = currentIndex < videos.lastIndex,
                             modifier = Modifier

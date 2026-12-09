@@ -39,6 +39,7 @@ data class ImportProgressState(
 
 data class VaultUiState(
     val videos: List<VaultVideoEntity> = emptyList(),
+    val allVideos: List<VaultVideoEntity> = emptyList(),
     val totalVideoCount: Int = 0,
     val totalStorageBytes: Long = 0L,
     val searchQuery: String = "",
@@ -84,6 +85,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
         VaultUiState(
             videos = finalVideos,
+            allVideos = allVideos,
             totalVideoCount = allVideos.size,
             totalStorageBytes = allVideos.sumOf { it.fileSizeBytes },
             searchQuery = query,
