@@ -8,6 +8,9 @@ on:
         required: true
         default: 'v1.0.0'
   push:
+    branches:
+      - main
+      - master
     tags:
       - 'v*'
 
@@ -22,35 +25,61 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
-          cache: 'gradle'
+          java-version: '21'
 
-      - name: Prepare debug keystore
+      - name: Set up Android SDK & accept licenses
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
+
+      - name: Prepare environment and debug keystore
         run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           fi
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build APK
-        run: ./gradlew :app:assembleDebug
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Success-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish APK to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ github.event.inputs.tag_name || github.ref_name }}"
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_PATH" --clobber
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag_name }}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
           else
-            gh release create "$TAG" "$APK_PATH" \
+            TAG="v1.0.0"
+          fi
+          APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          APK_DEST="Success-VideoVault-${TAG}.apk"
+          cp "$APK_SRC" "$APK_DEST"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_DEST" --clobber
+          else
+            gh release create "$TAG" "$APK_DEST" \
+              --target "${{ github.sha }}" \
               --title "ስኬት (Success) $TAG" \
               --notes "Offline private video vault Android APK."
           fi
