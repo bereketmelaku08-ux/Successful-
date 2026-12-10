@@ -18,7 +18,8 @@ permissions:
   contents: write
 
 jobs:
-  build-release-apk:
+  build_apk:
+    name: Build APK
     runs-on: ubuntu-latest
 
     steps:
@@ -31,17 +32,17 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Accept Android SDK licenses
         run: |
-          mkdir -p "$ANDROID_HOME/licenses"
-          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e" >> "$ANDROID_HOME/licenses/android-sdk-license"
-          printf "\n84831b9409646a918e30573bab4c9c91346d8abd" >> "$ANDROID_HOME/licenses/android-sdk-preview-license"
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "$SDK_DIR/licenses"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e" >> "$SDK_DIR/licenses/android-sdk-license"
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd" >> "$SDK_DIR/licenses/android-sdk-preview-license"
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
 
-      - name: Prepare environment and debug keystore
+      - name: Prepare .env and debug keystore
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
@@ -52,43 +53,54 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.3.1'
 
       - name: Build Debug APK
         run: |
-          if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
-          else
-            gradle :app:assembleDebug --no-daemon --stacktrace
-          fi
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Upload APK workflow artifact
+      - name: Prepare release APK file
+        run: |
+          mkdir -p release-assets
+          cp app/build/outputs/apk/debug/app-debug.apk release-assets/Success-VideoVault.apk
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Success-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Success-VideoVault-APK
+          path: release-assets/Success-VideoVault.apk
 
-      - name: Publish APK to GitHub Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
+  publish_release:
+    name: Publish to GitHub Releases
+    needs: build_apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Success-VideoVault-APK
+          path: release-assets
+
+      - name: Determine release tag
+        id: tag
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ github.event.inputs.tag_name }}"
+            echo "name=${{ github.event.inputs.tag_name }}" >> "$GITHUB_OUTPUT"
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${{ github.ref_name }}"
+            echo "name=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
           else
-            TAG="v1.0.0"
+            echo "name=v1.0.0" >> "$GITHUB_OUTPUT"
           fi
-          APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
-          APK_DEST="Success-VideoVault-${TAG}.apk"
-          cp "$APK_SRC" "$APK_DEST"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_DEST" --clobber
-          else
-            gh release create "$TAG" "$APK_DEST" \
-              --target "${{ github.sha }}" \
-              --title "ስኬት (Success) $TAG" \
-              --notes "Offline private video vault Android APK."
-          fi
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: "ስኬት (Success) ${{ steps.tag.outputs.name }}"
+          body: "Offline private video vault Android APK."
+          files: release-assets/Success-VideoVault.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
